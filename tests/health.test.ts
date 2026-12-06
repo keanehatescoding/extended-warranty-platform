@@ -45,4 +45,59 @@ describe("GET /api/health", () => {
     expect(release).toHaveBeenCalledWith(true);
     consoleError.mockRestore();
   });
+
+  it("returns 503 without a client when the pool cannot hand one out", async () => {
+    connect.mockRejectedValueOnce(new Error("pool exhausted"));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const { GET } = await import("../src/app/api/health/route");
+    const response = await GET();
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({ ok: false });
+    expect(release).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it("returns 503 and discards the client when the probe times out", async () => {
+    vi.useFakeTimers();
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      connect.mockResolvedValueOnce({ query, release });
+      // The server answers SET but then stalls on the real probe forever.
+      query.mockImplementation((sql: string) =>
+        sql === "select 1" ? new Promise(() => {}) : Promise.resolve({ rows: [] }),
+      );
+
+      const { GET } = await import("../src/app/api/health/route");
+      const responsePromise = GET();
+      await vi.advanceTimersByTimeAsync(5_000);
+      const response = await responsePromise;
+
+      expect(response.status).toBe(503);
+      await expect(response.json()).resolves.toEqual({ ok: false });
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(release).toHaveBeenCalledWith(true);
+    } finally {
+      consoleError.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("still returns ok but discards the client when resetting the session fails", async () => {
+    connect.mockResolvedValueOnce({ query, release });
+    query.mockImplementation((sql: string) =>
+      sql === "RESET statement_timeout"
+        ? Promise.reject(new Error("reset failed"))
+        : Promise.resolve({ rows: [{ "?column?": 1 }] }),
+    );
+
+    const { GET } = await import("../src/app/api/health/route");
+    const response = await GET();
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ ok: true });
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledWith(true);
+  });
 });
