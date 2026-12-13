@@ -70,13 +70,19 @@ export const sessions = pgTable(
 );
 
 /** The licensed insurer whose paper the policy sits on. Non-exclusive — one plan can be fronted by several. */
-export const underwriters = pgTable("underwriters", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull(),
-  ira_license: text("ira_license").notNull(),
-  commissionBps: integer("commission_bps").notNull().default(1500),
-  ...timestamps,
-});
+export const underwriters = pgTable(
+  "underwriters",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    ira_license: text("ira_license").notNull(),
+    commissionBps: integer("commission_bps").notNull().default(1500),
+    ...timestamps,
+  },
+  // An IRA licence identifies one licensed insurer; the same licence on two
+  // rows would seed one insurer as two underwriters.
+  (t) => [uniqueIndex("underwriters_ira_license_idx").on(t.ira_license)],
+);
 
 /** The retail chain selling the warranty at checkout. */
 export const retailers = pgTable(
@@ -94,25 +100,32 @@ export const retailers = pgTable(
 );
 
 /** A warranty plan — one line in the ratebook. */
-export const plans = pgTable("plans", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  underwriterId: uuid("underwriter_id")
-    .notNull()
-    .references(() => underwriters.id, { onDelete: "restrict" }),
-  code: text("code").notNull(),
-  name: text("name").notNull(),
-  productKind: productKindEnum("product_kind").notNull(),
-  termMonths: integer("term_months").notNull(),
-  // Price in KES as a percentage of retail (bps). The ratebook lookup is kept in app code.
-  priceBps: integer("price_bps").notNull(),
-  // Caps and deductibles are in KES, kept per-plan.
-  claimLimitKes: integer("claim_limit_kes").notNull(),
-  deductibleKes: integer("deductible_kes").notNull().default(0),
-  coversAdp: boolean("covers_adp").notNull().default(true),
-  coversMechanical: boolean("covers_mechanical").notNull().default(true),
-  active: boolean("active").notNull().default(true),
-  ...timestamps,
-});
+export const plans = pgTable(
+  "plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    underwriterId: uuid("underwriter_id")
+      .notNull()
+      .references(() => underwriters.id, { onDelete: "restrict" }),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    productKind: productKindEnum("product_kind").notNull(),
+    termMonths: integer("term_months").notNull(),
+    // Price in KES as a percentage of retail (bps). The ratebook lookup is kept in app code.
+    priceBps: integer("price_bps").notNull(),
+    // Caps and deductibles are in KES, kept per-plan.
+    claimLimitKes: integer("claim_limit_kes").notNull(),
+    deductibleKes: integer("deductible_kes").notNull().default(0),
+    coversAdp: boolean("covers_adp").notNull().default(true),
+    coversMechanical: boolean("covers_mechanical").notNull().default(true),
+    active: boolean("active").notNull().default(true),
+    ...timestamps,
+  },
+  // One underwriter cannot front the same ratebook code twice. The index is
+  // composite, not code alone: a plan can be fronted by several underwriters,
+  // each with its own row carrying the same code.
+  (t) => [uniqueIndex("plans_underwriter_code_idx").on(t.underwriterId, t.code)],
+);
 
 /** The sold policy — the record attached to one serial-numbered device. */
 export const policies = pgTable(
