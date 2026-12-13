@@ -1,0 +1,2 @@
+CREATE UNIQUE INDEX "underwriters_ira_license_idx" ON "underwriters" USING btree ("ira_license");--> statement-breakpoint
+CREATE UNIQUE INDEX "plans_underwriter_code_idx" ON "plans" USING btree ("underwriter_id","code");

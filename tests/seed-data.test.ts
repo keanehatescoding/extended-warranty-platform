@@ -56,8 +56,9 @@ describe("seed data", () => {
 
   it("gives every plan a distinct code", () => {
     const codes = PLANS.map((plan) => plan.code);
-    // plans.code has no unique index in the schema, so nothing in the
-    // database stops the same ratebook code being seeded twice.
+    // Stricter than the database, which only forbids the same code twice for
+    // one underwriter (plans_underwriter_code_idx): the seed assigns each
+    // code once, to a single underwriter, so a repeat here is a typo.
     expect(new Set(codes).size).toBe(codes.length);
   });
 
