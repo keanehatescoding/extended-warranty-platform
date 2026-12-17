@@ -21,13 +21,27 @@ async function main() {
   const db = drizzle({ client });
 
   try {
-    const existing = await db
+    const [existingUnderwriter] = await db
       .select({ id: underwriters.id })
       .from(underwriters)
       .limit(1);
-    if (existing.length > 0) {
+    const [existingRetailer] = await db
+      .select({ id: retailers.id })
+      .from(retailers)
+      .limit(1);
+    const [existingPlan] = await db
+      .select({ id: plans.id })
+      .from(plans)
+      .limit(1);
+
+    if (existingUnderwriter && existingRetailer && existingPlan) {
       console.log("Seed data already present; skipping.");
       return;
+    }
+    if (existingUnderwriter || existingRetailer || existingPlan) {
+      throw new Error(
+        "Seed data is partially present; refusing to continue. Clean the seeded tables or finish seeding manually.",
+      );
     }
 
     const { insertedUnderwriters, insertedRetailers, planRows } =
