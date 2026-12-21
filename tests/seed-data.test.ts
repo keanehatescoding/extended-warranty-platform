@@ -4,6 +4,7 @@ import {
   RETAILERS,
   UNDERWRITERS,
   assignPlansToUnderwriters,
+  decideSeedAction,
   type PlanSeed,
 } from "../scripts/seed-data";
 import { productKindEnum } from "../src/db/schema";
@@ -75,6 +76,35 @@ describe("seed data", () => {
       expect(plan.deductibleKes ?? 0).toBeGreaterThanOrEqual(0);
       expect(plan.deductibleKes ?? 0).toBeLessThan(plan.claimLimitKes);
       expect(productKindEnum.enumValues).toContain(plan.productKind);
+    }
+  });
+});
+
+describe("decideSeedAction", () => {
+  it("seeds when no seed tables have data", () => {
+    expect(
+      decideSeedAction({ underwriter: false, retailer: false, plan: false }),
+    ).toBe("seed");
+  });
+
+  it("skips when every seed table already has data", () => {
+    expect(
+      decideSeedAction({ underwriter: true, retailer: true, plan: true }),
+    ).toBe("skip");
+  });
+
+  it("refuses when only some seed tables have data", () => {
+    const partialStates = [
+      { underwriter: true, retailer: false, plan: false },
+      { underwriter: false, retailer: true, plan: false },
+      { underwriter: false, retailer: false, plan: true },
+      { underwriter: true, retailer: true, plan: false },
+      { underwriter: true, retailer: false, plan: true },
+      { underwriter: false, retailer: true, plan: true },
+    ];
+
+    for (const presence of partialStates) {
+      expect(() => decideSeedAction(presence)).toThrow(/partially present/i);
     }
   });
 });

@@ -90,6 +90,32 @@ export const PLANS: PlanSeed[] = [
   },
 ];
 
+export type SeedPresence = {
+  underwriter: boolean;
+  retailer: boolean;
+  plan: boolean;
+};
+
+export type SeedAction = "seed" | "skip";
+
+/**
+ * Decide whether the seed should run, skip, or refuse.
+ *
+ * A partial state (some tables seeded, others empty) means a previous run
+ * was interrupted; blindly inserting would duplicate or orphan rows, so we
+ * refuse instead of guessing.
+ */
+export function decideSeedAction(presence: SeedPresence): SeedAction {
+  const present = [presence.underwriter, presence.retailer, presence.plan];
+  if (present.every(Boolean)) return "skip";
+  if (present.some(Boolean)) {
+    throw new Error(
+      "Seed data is partially present; refusing to continue. Clean the seeded tables or finish seeding manually.",
+    );
+  }
+  return "seed";
+}
+
 /**
  * Attach each plan to an underwriter, round-robin, so no single
  * underwriter fronts the whole ratebook.

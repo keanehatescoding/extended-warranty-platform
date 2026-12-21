@@ -6,6 +6,7 @@ import {
   RETAILERS,
   UNDERWRITERS,
   assignPlansToUnderwriters,
+  decideSeedAction,
 } from "./seed-data";
 
 async function main() {
@@ -34,14 +35,14 @@ async function main() {
       .from(plans)
       .limit(1);
 
-    if (existingUnderwriter && existingRetailer && existingPlan) {
+    const action = decideSeedAction({
+      underwriter: Boolean(existingUnderwriter),
+      retailer: Boolean(existingRetailer),
+      plan: Boolean(existingPlan),
+    });
+    if (action === "skip") {
       console.log("Seed data already present; skipping.");
       return;
-    }
-    if (existingUnderwriter || existingRetailer || existingPlan) {
-      throw new Error(
-        "Seed data is partially present; refusing to continue. Clean the seeded tables or finish seeding manually.",
-      );
     }
 
     const { insertedUnderwriters, insertedRetailers, planRows } =
