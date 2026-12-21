@@ -15,6 +15,13 @@
       "when": 1797119862170,
       "tag": "0001_narrow_hellcat",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797856243740,
+      "tag": "0002_money_integrity",
+      "breakpoints": true
     }
   ]
 }

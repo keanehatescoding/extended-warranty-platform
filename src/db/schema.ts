@@ -1,6 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   date,
   index,
   integer,
@@ -81,7 +82,10 @@ export const underwriters = pgTable(
   },
   // An IRA licence identifies one licensed insurer; the same licence on two
   // rows would seed one insurer as two underwriters.
-  (t) => [uniqueIndex("underwriters_ira_license_idx").on(t.ira_license)],
+  (t) => [
+    uniqueIndex("underwriters_ira_license_idx").on(t.ira_license),
+    check("underwriters_commission_bps_check", sql`${t.commissionBps} between 0 and 10000`),
+  ],
 );
 
 /** The retail chain selling the warranty at checkout. */
@@ -96,7 +100,10 @@ export const retailers = pgTable(
     active: boolean("active").notNull().default(true),
     ...timestamps,
   },
-  (t) => [uniqueIndex("retailers_slug_idx").on(t.slug)],
+  (t) => [
+    uniqueIndex("retailers_slug_idx").on(t.slug),
+    check("retailers_revenue_share_bps_check", sql`${t.revenueShareBps} between 0 and 10000`),
+  ],
 );
 
 /** A warranty plan — one line in the ratebook. */
@@ -124,7 +131,18 @@ export const plans = pgTable(
   // One underwriter cannot front the same ratebook code twice. The index is
   // composite, not code alone: a plan can be fronted by several underwriters,
   // each with its own row carrying the same code.
-  (t) => [uniqueIndex("plans_underwriter_code_idx").on(t.underwriterId, t.code)],
+  (t) => [
+    uniqueIndex("plans_underwriter_code_idx").on(t.underwriterId, t.code),
+    check("plans_term_months_check", sql`${t.termMonths} > 0`),
+    // Over 10000 bps would price the plan above the device it covers.
+    check("plans_price_bps_check", sql`${t.priceBps} > 0 and ${t.priceBps} <= 10000`),
+    check("plans_claim_limit_check", sql`${t.claimLimitKes} > 0`),
+    // A deductible at or above the claim limit means the plan can never pay out.
+    check(
+      "plans_deductible_check",
+      sql`${t.deductibleKes} >= 0 and ${t.deductibleKes} < ${t.claimLimitKes}`,
+    ),
+  ],
 );
 
 /** The sold policy — the record attached to one serial-numbered device. */
@@ -160,6 +178,13 @@ export const policies = pgTable(
     uniqueIndex("policies_policy_number_idx").on(t.policyNumber),
     index("policies_user_idx").on(t.userId),
     index("policies_serial_idx").on(t.productSerial),
+    check("policies_retail_price_check", sql`${t.retailPriceKes} > 0`),
+    check("policies_premium_check", sql`${t.premiumKes} >= 0`),
+    // Cover cannot start before the device was bought, and must last at least a day.
+    check(
+      "policies_cover_window_check",
+      sql`${t.startsOn} >= ${t.purchasedOn} and ${t.expiresOn} > ${t.startsOn}`,
+    ),
   ],
 );
 
@@ -182,7 +207,15 @@ export const claims = pgTable(
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     ...timestamps,
   },
-  (t) => [index("claims_policy_idx").on(t.policyId, t.createdAt)],
+  (t) => [
+    index("claims_policy_idx").on(t.policyId, t.createdAt),
+    check(
+      "claims_amounts_check",
+      sql`${t.deductibleKes} >= 0 and ${t.assessedKes} >= 0 and ${t.payoutKes} >= 0`,
+    ),
+    // Indemnity cover: the payout can never exceed the assessed loss.
+    check("claims_payout_within_assessed_check", sql`${t.payoutKes} <= ${t.assessedKes}`),
+  ],
 );
 
 export const repairCentres = pgTable("repair_centres", {
@@ -211,7 +244,10 @@ export const repairJobs = pgTable(
     costKes: integer("cost_kes"),
     notes: text("notes").notNull().default(""),
   },
-  (t) => [index("repair_jobs_claim_idx").on(t.claimId)],
+  (t) => [
+    index("repair_jobs_claim_idx").on(t.claimId),
+    check("repair_jobs_cost_check", sql`${t.costKes} >= 0`),
+  ],
 );
 
 export const payouts = pgTable(
@@ -228,7 +264,21 @@ export const payouts = pgTable(
     paidAt: timestamp("paid_at", { withTimezone: true }),
     ...timestamps,
   },
-  (t) => [index("payouts_claim_idx").on(t.claimId)],
+  (t) => [
+    index("payouts_claim_idx").on(t.claimId),
+    check("payouts_amount_check", sql`${t.amountKes} > 0`),
+    // A provider receipt (e.g. an M-Pesa transaction ID) identifies one
+    // transfer. A replayed or duplicated callback must not record it twice.
+    uniqueIndex("payouts_channel_external_ref_idx")
+      .on(t.channel, t.externalRef)
+      .where(sql`${t.externalRef} is not null`),
+    // A claim is paid once. A failed payout can be retried, but only one
+    // pending-or-paid payout may exist per claim, so a double-submitted
+    // approval or a retry racing a slow provider cannot pay the claim twice.
+    uniqueIndex("payouts_claim_live_idx")
+      .on(t.claimId)
+      .where(sql`${t.status} <> 'failed'`),
+  ],
 );
 
 export const policyRelations = relations(policies, ({ one, many }) => ({
