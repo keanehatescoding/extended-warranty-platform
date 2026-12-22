@@ -104,7 +104,9 @@ describe("decideSeedAction", () => {
     ];
 
     for (const presence of partialStates) {
-      expect(() => decideSeedAction(presence)).toThrow(/partially present/i);
+      expect(() => decideSeedAction(presence)).toThrow(
+        "Seed data is partially present; refusing to continue. Clean the seeded tables or finish seeding manually.",
+      );
     }
   });
 });
