@@ -104,7 +104,15 @@ describe("decideSeedAction", () => {
     ];
 
     for (const presence of partialStates) {
-      expect(() => decideSeedAction(presence)).toThrow(
+      let thrown: unknown;
+      try {
+        decideSeedAction(presence);
+      } catch (error) {
+        thrown = error;
+      }
+
+      expect(thrown).toBeInstanceOf(Error);
+      expect((thrown as Error).message).toBe(
         "Seed data is partially present; refusing to continue. Clean the seeded tables or finish seeding manually.",
       );
     }
