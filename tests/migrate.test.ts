@@ -25,10 +25,20 @@ afterEach(() => {
 
 describe("runMigrations", () => {
   it("throws a clear error when DATABASE_URL is missing", async () => {
-    await expect(runMigrations(undefined)).rejects.toThrow(
-      "DATABASE_URL is required to run migrations",
-    );
-    expect(PoolMock).not.toHaveBeenCalled();
+    const originalDatabaseUrl = process.env.DATABASE_URL;
+    delete process.env.DATABASE_URL;
+    try {
+      await expect(runMigrations(undefined)).rejects.toThrow(
+        "DATABASE_URL is required to run migrations",
+      );
+      expect(PoolMock).not.toHaveBeenCalled();
+    } finally {
+      if (originalDatabaseUrl === undefined) {
+        delete process.env.DATABASE_URL;
+      } else {
+        process.env.DATABASE_URL = originalDatabaseUrl;
+      }
+    }
   });
 
   it("connects, applies migrations, and always closes the pool", async () => {
