@@ -1,5 +1,6 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { pathToFileURL } from "node:url";
 import { underwriters, retailers, plans } from "../src/db/schema";
 import {
   PLANS,
@@ -9,8 +10,7 @@ import {
   decideSeedAction,
 } from "./seed-data";
 
-async function main() {
-  const connectionString = process.env.DATABASE_URL;
+export async function runSeed(connectionString = process.env.DATABASE_URL) {
   if (!connectionString) {
     throw new Error("DATABASE_URL is required to seed the database");
   }
@@ -75,7 +75,17 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error("Seed failed:", error);
-  process.exit(1);
-});
+export function isCliEntry(argv1 = process.argv[1]) {
+  return Boolean(argv1 && import.meta.url === pathToFileURL(argv1).href);
+}
+
+async function main() {
+  await runSeed();
+}
+
+if (isCliEntry()) {
+  main().catch((error) => {
+    console.error("Seed failed:", error);
+    process.exit(1);
+  });
+}
