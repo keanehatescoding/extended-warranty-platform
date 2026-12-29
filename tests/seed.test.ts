@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -142,7 +143,7 @@ describe("isCliEntry", () => {
 
   it("matches when invoked through a symlink to the entry path", () => {
     const entry = fileURLToPath(new URL("../scripts/seed.ts", import.meta.url));
-    const dir = mkdtempSync("/tmp/opencode/seed-entry-");
+    const dir = mkdtempSync(join(tmpdir(), "seed-entry-"));
     const link = join(dir, "seed-link.ts");
     try {
       symlinkSync(entry, link);
