@@ -1,3 +1,5 @@
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -116,6 +118,18 @@ describe("runSeed", () => {
     expect(release).toHaveBeenCalledTimes(1);
     expect(end).toHaveBeenCalledTimes(1);
   });
+
+  it("ends the pool when connection acquisition fails", async () => {
+    connect.mockRejectedValueOnce(new Error("connect failed"));
+
+    await expect(runSeed("postgres://app:app@localhost:5432/app")).rejects.toThrow(
+      "connect failed",
+    );
+
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(release).not.toHaveBeenCalled();
+    expect(end).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("isCliEntry", () => {
@@ -124,5 +138,17 @@ describe("isCliEntry", () => {
     expect(isCliEntry(entry)).toBe(true);
     expect(isCliEntry("/tmp/other.ts")).toBe(false);
     expect(isCliEntry(undefined)).toBe(false);
+  });
+
+  it("matches when invoked through a symlink to the entry path", () => {
+    const entry = fileURLToPath(new URL("../scripts/seed.ts", import.meta.url));
+    const dir = mkdtempSync("/tmp/opencode/seed-entry-");
+    const link = join(dir, "seed-link.ts");
+    try {
+      symlinkSync(entry, link);
+      expect(isCliEntry(link)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
