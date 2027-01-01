@@ -53,6 +53,13 @@ with Railpack, runs `npm run db:migrate` before each deploy, and checks
 `/api/health` (which queries Postgres, not just the app process) before
 routing traffic to the new version.
 
+`npm run db:migrate` adds new `CHECK` constraints as `NOT VALID`, commits, and
+then validates existing rows without blocking reads or writes. If a row breaks a
+rule, the command fails: correct the row and run it again. Until then the
+constraint already applies to new and updated rows. Unique indexes are built
+inside the migration, which blocks writes to that table while they build and
+fails, with nothing applied, if existing rows are duplicates.
+
 Set secrets on Railway itself, never in the repository:
 
 ```

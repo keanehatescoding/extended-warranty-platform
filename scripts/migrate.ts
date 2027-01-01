@@ -1,7 +1,24 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 import { pathToFileURL } from "node:url";
+
+/**
+ * Check existing rows against constraints that a migration added as NOT VALID.
+ * This runs after the migration has committed, one statement per transaction,
+ * so the scan does not hold the ACCESS EXCLUSIVE lock that blocks reads and
+ * writes. A bad row fails the run, and the next run tries again.
+ */
+async function validateConstraints(client: PoolClient) {
+  const { rows } = await client.query<{ statement: string }>(`
+    select format('ALTER TABLE %s VALIDATE CONSTRAINT %I', conrelid::regclass, conname) as statement
+    from pg_constraint
+    where not convalidated and contype = 'c' and connamespace = 'public'::regnamespace
+  `);
+  for (const { statement } of rows) {
+    await client.query(statement);
+  }
+}
 
 export async function runMigrations(connectionString = process.env.DATABASE_URL) {
   if (!connectionString) {
@@ -14,6 +31,7 @@ export async function runMigrations(connectionString = process.env.DATABASE_URL)
 
   try {
     await migrate(db, { migrationsFolder: "./drizzle" });
+    await validateConstraints(client);
     console.log("Migrations applied successfully");
   } finally {
     client.release();
