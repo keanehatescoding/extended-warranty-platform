@@ -42,7 +42,8 @@ describe("runMigrations", () => {
   });
 
   it("connects, applies migrations, and always closes the pool", async () => {
-    connect.mockResolvedValueOnce({ release });
+    const query = vi.fn().mockResolvedValue({ rows: [] });
+    connect.mockResolvedValueOnce({ query, release });
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
 
     await runMigrations("postgres://app:app@localhost:5432/app");
@@ -53,12 +54,30 @@ describe("runMigrations", () => {
       max: 1,
     });
     expect(connect).toHaveBeenCalledTimes(1);
-    expect(drizzleMock).toHaveBeenCalledWith({ client: { release } });
+    expect(drizzleMock).toHaveBeenCalledWith({ client: { query, release } });
     expect(migrateMock).toHaveBeenCalledWith({ tag: "db" }, { migrationsFolder: "./drizzle" });
     expect(release).toHaveBeenCalledTimes(1);
     expect(end).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledWith("Migrations applied successfully");
     log.mockRestore();
+  });
+
+  it("validates each unvalidated constraint after migrating, and fails on a bad row", async () => {
+    const statement = "ALTER TABLE payouts VALIDATE CONSTRAINT payouts_amount_check";
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce({ rows: [{ statement }] })
+      .mockRejectedValueOnce(new Error("violated by some row"));
+    connect.mockResolvedValueOnce({ query, release });
+
+    await expect(runMigrations("postgres://app:app@localhost:5432/app")).rejects.toThrow(
+      "violated by some row",
+    );
+
+    expect(query).toHaveBeenLastCalledWith(statement);
+    expect(migrateMock.mock.invocationCallOrder[0]).toBeLessThan(query.mock.invocationCallOrder[0]);
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(end).toHaveBeenCalledTimes(1);
   });
 
   it("releases the client and ends the pool when migration fails", async () => {

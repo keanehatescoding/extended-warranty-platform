@@ -1,5 +1,5 @@
 {
-  "id": "df8ca582-9a4e-4505-be0a-ba7c1b440b78",
+  "id": "4ced3b78-a527-4a6d-b3a7-a6213d3c4b10",
   "prevId": "52768465-e12b-4346-80d2-432bc2f5ff86",
   "version": "7",
   "dialect": "postgresql",
@@ -162,7 +162,7 @@
         },
         "claims_payout_within_assessed_check": {
           "name": "claims_payout_within_assessed_check",
-          "value": "\"claims\".\"payout_kes\" <= \"claims\".\"assessed_kes\""
+          "value": "\"claims\".\"payout_kes\" is null or (\"claims\".\"assessed_kes\" is not null and \"claims\".\"payout_kes\" <= \"claims\".\"assessed_kes\")"
         }
       },
       "isRLSEnabled": false

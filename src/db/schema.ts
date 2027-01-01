@@ -214,7 +214,11 @@ export const claims = pgTable(
       sql`${t.deductibleKes} >= 0 and ${t.assessedKes} >= 0 and ${t.payoutKes} >= 0`,
     ),
     // Indemnity cover: the payout can never exceed the assessed loss.
-    check("claims_payout_within_assessed_check", sql`${t.payoutKes} <= ${t.assessedKes}`),
+    // A payout needs an assessment: a NULL comparison would pass a CHECK.
+    check(
+      "claims_payout_within_assessed_check",
+      sql`${t.payoutKes} is null or (${t.assessedKes} is not null and ${t.payoutKes} <= ${t.assessedKes})`,
+    ),
   ],
 );
 

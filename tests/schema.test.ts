@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { is } from "drizzle-orm";
+import { is, type SQL } from "drizzle-orm";
 import { PgDialect, PgTable, getTableConfig } from "drizzle-orm/pg-core";
 import * as schema from "../src/db/schema";
 import {
@@ -101,7 +101,8 @@ describe("database schema money and date checks", () => {
     expect(checks(claims)).toEqual({
       claims_amounts_check:
         '"claims"."deductible_kes" >= 0 and "claims"."assessed_kes" >= 0 and "claims"."payout_kes" >= 0',
-      claims_payout_within_assessed_check: '"claims"."payout_kes" <= "claims"."assessed_kes"',
+      claims_payout_within_assessed_check:
+        '"claims"."payout_kes" is null or ("claims"."assessed_kes" is not null and "claims"."payout_kes" <= "claims"."assessed_kes")',
     });
   });
 
@@ -153,7 +154,10 @@ describe("generated migrations", () => {
       string,
       {
         checkConstraints: Record<string, { value: string }>;
-        indexes: Record<string, { isUnique: boolean; where?: string }>;
+        indexes: Record<
+          string,
+          { isUnique: boolean; where?: string; columns: { expression: string }[] }
+        >;
       }
     >;
   };
@@ -176,11 +180,18 @@ describe("generated migrations", () => {
       const indexes = getTableConfig(table).indexes.map((i) => ({
         name: i.config.name,
         unique: i.config.unique,
+        // Expression columns render table-qualified; the snapshot omits the table.
+        columns: i.config.columns.map((column) =>
+          "name" in column
+            ? String(column.name)
+            : dialect.sqlToQuery(column as SQL).sql.replaceAll(`"${name}".`, ""),
+        ),
         where: i.config.where ? dialect.sqlToQuery(i.config.where).sql : undefined,
       }));
       const migratedIndexes = Object.entries(migrated.indexes).map(([key, i]) => ({
         name: key,
         unique: i.isUnique,
+        columns: i.columns.map((column) => column.expression),
         where: i.where,
       }));
       expect(migratedIndexes).toEqual(expect.arrayContaining(indexes));
